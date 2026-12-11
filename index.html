@@ -413,6 +413,7 @@ footer{background:var(--ink);color:#fff;padding:64px max(5vw,16px) 36px}
   <p class="lede">Twopence is the money app for couples. It catches the 1&nbsp;a.m. checkout, gives you both a gentle nudge, and turns what you didn't spend into the trip you keep talking about.</p>
   <form class="wl" data-wl novalidate>
     <input type="email" placeholder="you@example.com" autocomplete="email" aria-label="Email address" required>
+    <input type="text" name="_gotcha" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
     <button class="btn" type="submit">Join the waitlist</button>
   </form>
   <div class="wlnote" aria-live="polite"><ul class="ticks"><li><svg><use href="#check"/></svg>Free during beta</li><li><svg><use href="#check"/></svg>Invite your partner in one tap</li><li><svg><use href="#check"/></svg>No card needed</li></ul></div>
@@ -686,6 +687,7 @@ footer{background:var(--ink);color:#fff;padding:64px max(5vw,16px) 36px}
     <p class="lede">Join the waitlist and we'll send invites for you and your person the day we launch.</p>
     <form class="wl" data-wl novalidate>
       <input type="email" placeholder="you@example.com" autocomplete="email" aria-label="Email address" required>
+      <input type="text" name="_gotcha" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
       <button class="btn" type="submit">Join the waitlist</button>
     </form>
     <div class="wlnote" aria-live="polite"></div>
@@ -730,18 +732,29 @@ document.querySelectorAll('#heroNts .nt').forEach((n,i)=>setTimeout(()=>n.classL
 const days=[['Mon',.3,.2],['Tue',.15,.35],['Wed',.5,.1],['Thu',.2,.25],['Fri',.75,.15],['Sat',.35,.55],['Sun',.1,.2]];
 $('#chart').innerHTML=days.map(([d,k,a],i)=>`<div><span class="st" style="--h:${(k+a)*100}%;transition-delay:${i*60}ms"><i style="background:var(--peach);flex:${a}"></i><i style="background:var(--sun);flex:${k}"></i></span><small>${d}</small></div>`).join('');
 
-/* waitlist */
+/* waitlist: sign-ups are sent to Formspree */
+const FORMSPREE_ID='mpprpwvo';
 let joined='';
 try{joined=localStorage.getItem('tp-waitlist')||''}catch(e){}
 const forms=[...document.querySelectorAll('form[data-wl]')];
 const showJoined=v=>forms.forEach(g=>{g.querySelector('input').value=v;const n=g.nextElementSibling;n.className='wlnote ok';n.textContent='You\'re on the list! We\'ll email '+v+' when your invite is ready.'});
 if(joined)showJoined(joined);
-forms.forEach(f=>f.addEventListener('submit',e=>{
+forms.forEach((f,i)=>f.addEventListener('submit',async e=>{
   e.preventDefault();
-  const inp=f.querySelector('input'),note=f.nextElementSibling,v=inp.value.trim();
+  const inp=f.querySelector('input[type=email]'),btn=f.querySelector('button'),note=f.nextElementSibling,v=inp.value.trim();
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)){note.className='wlnote err';note.textContent='That email looks a bit off. Mind checking it?';inp.focus();return}
-  try{localStorage.setItem('tp-waitlist',v)}catch(e){}
-  showJoined(v);
+  const trap=f.querySelector('input[name=_gotcha]');
+  if(trap&&trap.value)return;
+  btn.disabled=true;const label=btn.textContent;btn.textContent='Joining...';
+  note.className='wlnote';note.textContent='';
+  try{
+    const r=await fetch('https://formspree.io/f/'+FORMSPREE_ID,{method:'POST',headers:{'Accept':'application/json','Content-Type':'application/json'},body:JSON.stringify({email:v,source:i===0?'hero':'footer cta',_subject:'New Twopence waitlist sign-up'})});
+    if(!r.ok)throw new Error(r.status);
+    try{localStorage.setItem('tp-waitlist',v)}catch(e){}
+    showJoined(v);
+  }catch(err){
+    note.className='wlnote err';note.textContent='Something went wrong on our side. Please try again in a moment.';
+  }finally{btn.disabled=false;btn.textContent=label}
 }));
 
 /* jar */
